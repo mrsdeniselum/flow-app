@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import Header from './components/Header.jsx'
 import BottomNav from './components/BottomNav.jsx'
@@ -6,6 +6,8 @@ import AppointmentForm from './components/AppointmentForm.jsx'
 import CalendarView from './components/CalendarView.jsx'
 import ViewPage from './pages/ViewPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
+import useAppointmentStore from './store/appointmentStore.js'
+import { toLocalDateString } from './utils/dateHelpers.js'
 
 /* ─────────────────────────────────────────
    Main app shell
@@ -20,8 +22,19 @@ function AppShell() {
   const [tab, setTab]                 = useState('calendar')
   const [prefillDate, setPrefillDate] = useState(null)
 
+  const fetchFromSupabase    = useAppointmentStore((s) => s.fetchFromSupabase)
+  const subscribeToRealtime  = useAppointmentStore((s) => s.subscribeToRealtime)
+
+  useEffect(() => {
+    // Load latest data from Supabase on mount (falls back to localStorage if offline)
+    fetchFromSupabase()
+    // Subscribe to real-time changes; returned fn cleans up on unmount
+    const unsubscribe = subscribeToRealtime()
+    return () => unsubscribe?.()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   function handleAddFromCalendar(day) {
-    setPrefillDate(day.toISOString().slice(0, 10))
+    setPrefillDate(toLocalDateString(day))
     setTab('add')
   }
 

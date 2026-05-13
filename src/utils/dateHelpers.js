@@ -11,3 +11,12 @@ export function friendlyDate(date) {
 export function isOverdue(date) {
   return isPast(date) && !isToday(date)
 }
+
+/**
+ * Formats a Date as a YYYY-MM-DD string using the device's LOCAL timezone.
+ * Never use toISOString() for this — it converts to UTC first, which shifts
+ * the date backwards for timezones ahead of UTC (e.g. Singapore UTC+8).
+ */
+export function toLocalDateString(date) {
+  return format(date, 'yyyy-MM-dd')
+}

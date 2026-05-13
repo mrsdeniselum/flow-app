@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
 import {
   startOfMonth, endOfMonth, startOfWeek, endOfWeek,
   eachDayOfInterval, format, isSameMonth, isSameDay,
@@ -579,13 +579,23 @@ function ApptRow({ appt, onEdit, onDelete, readOnly }) {
 ───────────────────────────────────────── */
 function EditSheet({ appt, onClose }) {
   const open = !!appt
-  const startYRef = useRef(null)
-  const [dragY, setDragY]   = useState(0)
+  const startYRef  = useRef(null)
+  const scrollRef  = useRef(null)
+  const [dragY, setDragY]     = useState(0)
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
     if (open) { setMounted(true); setDragY(0) }
   }, [open])
+
+  // Reset scroll BEFORE the browser paints, and whenever the appointment changes.
+  // useLayoutEffect fires synchronously after DOM mutations so the user never
+  // sees the old scroll position — unlike useEffect which fires after paint.
+  useLayoutEffect(() => {
+    if (open && scrollRef.current) {
+      scrollRef.current.scrollTop = 0
+    }
+  }, [open, appt?.id])
 
   const onTouchStart = useCallback((e) => { startYRef.current = e.touches[0].clientY }, [])
   const onTouchMove  = useCallback((e) => {
@@ -644,9 +654,10 @@ function EditSheet({ appt, onClose }) {
         </div>
 
         {/* Scrollable form */}
-        <div className="flex-1 overflow-y-auto overscroll-contain pt-4">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto overscroll-contain pt-4">
           {appt && (
             <AppointmentForm
+              key={appt.id}
               initial={appt}
               appointmentId={appt.id}
               onSuccess={onClose}

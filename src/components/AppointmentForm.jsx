@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import useAppointmentStore from '../store/appointmentStore'
 import { detectConflicts } from '../utils/conflictDetector'
 import ConflictModal from './ConflictModal'
@@ -54,9 +54,29 @@ export default function AppointmentForm({ onSuccess, initial, appointmentId }) {
   const addAppointment  = useAppointmentStore((s) => s.addAppointment)
   const editAppointment = useAppointmentStore((s) => s.editAppointment)
 
+  const titleRef = useRef(null)
+
   const [form, setForm]           = useState({ ...EMPTY, ...initial })
   const [errors, setErrors]       = useState({})
   const [saved, setSaved]         = useState(false)
+
+  // When this form mounts (or remounts via key={appt.id}), scroll the Title field
+  // into view BEFORE the browser paints — bypassing any stale scrollTop on the
+  // parent overflow container. behavior:'instant' prevents a visible scroll animation.
+  useLayoutEffect(() => {
+    titleRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }, [])
+
+  // Re-sync form fields whenever a different appointment is loaded.
+  // Normally the parent passes key={appt.id} which remounts this component,
+  // but this effect is a safety net for any edge case where the same instance
+  // receives a different initial prop.
+  useEffect(() => {
+    if (initial?.id) {
+      setForm({ ...EMPTY, ...initial })
+      setErrors({})
+    }
+  }, [initial?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Conflict modal state */
   const [conflictOpen, setConflictOpen]   = useState(false)
@@ -151,15 +171,17 @@ export default function AppointmentForm({ onSuccess, initial, appointmentId }) {
         className="flex flex-col gap-5 w-full max-w-xl mx-auto px-4 pb-10"
       >
         {/* ── Title ── */}
-        <Field label="Title" error={errors.title} required>
-          <input
-            type="text"
-            placeholder="e.g. Team standup"
-            value={form.title}
-            onChange={(e) => set('title', e.target.value)}
-            className={inputCls(errors.title)}
-          />
-        </Field>
+        <div ref={titleRef}>
+          <Field label="Title" error={errors.title} required>
+            <input
+              type="text"
+              placeholder="e.g. Team standup"
+              value={form.title ?? ''}
+              onChange={(e) => set('title', e.target.value)}
+              className={inputCls(errors.title)}
+            />
+          </Field>
+        </div>
 
         {/* ── Category ── */}
         <div className="flex flex-col gap-2">
