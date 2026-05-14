@@ -579,10 +579,17 @@ function ApptRow({ appt, onEdit, onDelete, readOnly }) {
 ───────────────────────────────────────── */
 function EditSheet({ appt, onClose }) {
   const open = !!appt
-  const startYRef  = useRef(null)
-  const scrollRef  = useRef(null)
+  const startYRef   = useRef(null)
+  const scrollRef   = useRef(null)
+  const backdropRef = useRef(null)
+  const panelRef    = useRef(null)
   const [dragY, setDragY]     = useState(0)
   const [mounted, setMounted] = useState(false)
+
+  // Console log for state verification
+  useEffect(() => {
+    console.log(open ? '[EditSheet] sheet open' : '[EditSheet] sheet closed')
+  }, [open])
 
   useEffect(() => {
     if (open) {
@@ -598,13 +605,19 @@ function EditSheet({ appt, onClose }) {
   }, [open])
 
   // Reset scroll BEFORE the browser paints, and whenever the appointment changes.
-  // useLayoutEffect fires synchronously after DOM mutations so the user never
-  // sees the old scroll position — unlike useEffect which fires after paint.
   useLayoutEffect(() => {
     if (open && scrollRef.current) {
       scrollRef.current.scrollTop = 0
     }
   }, [open, appt?.id])
+
+  // Immediately set pointer-events: none on the DOM nodes the instant close is
+  // triggered — before React re-renders — so the bottom nav is tappable right away.
+  const handleClose = useCallback(() => {
+    if (backdropRef.current) backdropRef.current.style.pointerEvents = 'none'
+    if (panelRef.current)    panelRef.current.style.pointerEvents    = 'none'
+    onClose()
+  }, [onClose])
 
   const onTouchStart = useCallback((e) => { startYRef.current = e.touches[0].clientY }, [])
   const onTouchMove  = useCallback((e) => {
@@ -612,9 +625,9 @@ function EditSheet({ appt, onClose }) {
     if (dy > 0) { setDragY(dy); e.preventDefault() }
   }, [])
   const onTouchEnd   = useCallback(() => {
-    if (dragY > 80) onClose(); else setDragY(0)
+    if (dragY > 80) handleClose(); else setDragY(0)
     startYRef.current = null
-  }, [dragY, onClose])
+  }, [dragY, handleClose])
 
   if (!mounted && !open) return null
 
@@ -623,20 +636,20 @@ function EditSheet({ appt, onClose }) {
 
   return (
     <>
-      {/* Backdrop — pointer-events disabled while closing so the bottom nav
-          is immediately tappable even during the slide-out animation */}
+      {/* Backdrop — pointer-events also disabled via React state as a second layer */}
       <div
+        ref={backdropRef}
         className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm transition-opacity duration-300"
         style={{ opacity: backdropOp, pointerEvents: open ? 'auto' : 'none' }}
-        onClick={onClose}
+        onClick={handleClose}
         aria-hidden="true"
       />
       <div
+        ref={panelRef}
         onTransitionEnd={() => { if (!open) setMounted(false) }}
         className="fixed bottom-0 inset-x-0 z-50 flex flex-col bg-slate-900 border-t border-slate-700 rounded-t-3xl h-[95dvh] transition-transform duration-300 ease-out pb-[env(safe-area-inset-bottom,0px)]"
         style={{
           transform: `translateY(${typeof translateY === 'number' ? translateY + 'px' : translateY})`,
-          // Disable pointer events while dismissing so the bottom nav is never blocked
           pointerEvents: open ? 'auto' : 'none',
         }}
         role="dialog"
@@ -658,7 +671,7 @@ function EditSheet({ appt, onClose }) {
           <h2 className="text-base font-bold text-slate-100">Edit Appointment</h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-white hover:bg-slate-700 transition-colors"
             aria-label="Close"
           >
@@ -668,19 +681,30 @@ function EditSheet({ appt, onClose }) {
           </button>
         </div>
 
-        {/* Scrollable form — -webkit-overflow-scrolling: touch enables
-            momentum/inertial scrolling on iOS Safari */}
+        {/* Scrollable form
+            iOS Safari flex-scroll fix: flex child needs minHeight:0 so the browser
+            knows it can shrink below its content size and actually scroll.
+            overflow-y:scroll + -webkit-overflow-scrolling:touch = momentum scrolling.
+            touch-action:pan-y lets the browser handle vertical finger drags as scroll. */}
         <div
           ref={scrollRef}
-          className="flex-1 overflow-y-auto overscroll-contain pt-4"
-          style={{ WebkitOverflowScrolling: 'touch' }}
+          className="overscroll-contain pt-4"
+          style={{
+            flex: '1 1 0',
+            minHeight: 0,
+            height: '100vh',
+            maxHeight: '100vh',
+            overflowY: 'scroll',
+            WebkitOverflowScrolling: 'touch',
+            touchAction: 'pan-y',
+          }}
         >
           {appt && (
             <AppointmentForm
               key={appt.id}
               initial={appt}
               appointmentId={appt.id}
-              onSuccess={onClose}
+              onSuccess={handleClose}
             />
           )}
         </div>
