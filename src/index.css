@@ -93,4 +93,12 @@
 
   /* Smooth scrolling inside sheets */
   .scroll-smooth { scroll-behavior: smooth; }
+
+  /* iOS Safari: enable momentum/inertial scrolling on all overflow containers */
+  [class*="overflow-y-auto"],
+  [class*="overflow-y-scroll"],
+  [class*="overflow-auto"],
+  [class*="overflow-scroll"] {
+    -webkit-overflow-scrolling: touch;
+  }
 }

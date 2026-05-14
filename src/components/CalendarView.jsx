@@ -585,7 +585,16 @@ function EditSheet({ appt, onClose }) {
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
-    if (open) { setMounted(true); setDragY(0) }
+    if (open) {
+      setMounted(true)
+      setDragY(0)
+    } else {
+      // iOS Safari: onTransitionEnd is unreliable — force-unmount after the
+      // 300 ms slide-out transition plus a small buffer so all overlays are
+      // fully cleared and the bottom nav is immediately tappable.
+      const t = setTimeout(() => setMounted(false), 350)
+      return () => clearTimeout(t)
+    }
   }, [open])
 
   // Reset scroll BEFORE the browser paints, and whenever the appointment changes.
@@ -614,16 +623,22 @@ function EditSheet({ appt, onClose }) {
 
   return (
     <>
+      {/* Backdrop — pointer-events disabled while closing so the bottom nav
+          is immediately tappable even during the slide-out animation */}
       <div
         className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm transition-opacity duration-300"
-        style={{ opacity: backdropOp }}
+        style={{ opacity: backdropOp, pointerEvents: open ? 'auto' : 'none' }}
         onClick={onClose}
         aria-hidden="true"
       />
       <div
         onTransitionEnd={() => { if (!open) setMounted(false) }}
-        className="fixed bottom-0 inset-x-0 z-50 flex flex-col bg-slate-900 border-t border-slate-700 rounded-t-3xl max-h-[95dvh] transition-transform duration-300 ease-out pb-[env(safe-area-inset-bottom,0px)]"
-        style={{ transform: `translateY(${typeof translateY === 'number' ? translateY + 'px' : translateY})` }}
+        className="fixed bottom-0 inset-x-0 z-50 flex flex-col bg-slate-900 border-t border-slate-700 rounded-t-3xl h-[95dvh] transition-transform duration-300 ease-out pb-[env(safe-area-inset-bottom,0px)]"
+        style={{
+          transform: `translateY(${typeof translateY === 'number' ? translateY + 'px' : translateY})`,
+          // Disable pointer events while dismissing so the bottom nav is never blocked
+          pointerEvents: open ? 'auto' : 'none',
+        }}
         role="dialog"
         aria-modal="true"
         aria-label="Edit appointment"
@@ -653,8 +668,13 @@ function EditSheet({ appt, onClose }) {
           </button>
         </div>
 
-        {/* Scrollable form */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto overscroll-contain pt-4">
+        {/* Scrollable form — -webkit-overflow-scrolling: touch enables
+            momentum/inertial scrolling on iOS Safari */}
+        <div
+          ref={scrollRef}
+          className="flex-1 overflow-y-auto overscroll-contain pt-4"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
           {appt && (
             <AppointmentForm
               key={appt.id}
