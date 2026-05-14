@@ -111,11 +111,28 @@ function fmt12(hhmm) {
 }
 
 /* ─────────────────────────────────────────
+   useIsMobile — true when viewport < 768 px
+───────────────────────────────────────── */
+function useIsMobile() {
+  const [mobile, setMobile] = useState(
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  )
+  useEffect(() => {
+    const mql = window.matchMedia('(max-width: 767px)')
+    const update = (e) => setMobile(e.matches)
+    mql.addEventListener('change', update)
+    return () => mql.removeEventListener('change', update)
+  }, [])
+  return mobile
+}
+
+/* ─────────────────────────────────────────
    CalendarView (root)
 ───────────────────────────────────────── */
 export default function CalendarView({ onAddAppointment, readOnly = false }) {
   const appointments      = useAppointmentStore((s) => s.appointments)
   const deleteAppointment = useAppointmentStore((s) => s.deleteAppointment)
+  const isMobile = useIsMobile()
 
   const [current, setCurrent]       = useState(new Date())
   const [slideDir, setSlideDir]     = useState('')
@@ -311,8 +328,11 @@ export default function CalendarView({ onAddAppointment, readOnly = false }) {
         )}
       </BottomSheet>
 
-      {/* ── Edit sheet (mobile + desktop overlay) ── */}
-      <EditSheet appt={editingAppt} onClose={closeEdit} />
+      {/* ── Edit: full-page on mobile, slide-up sheet on desktop ── */}
+      {isMobile
+        ? (editingAppt ? <MobileEditPage appt={editingAppt} onClose={closeEdit} /> : null)
+        : <EditSheet appt={editingAppt} onClose={closeEdit} />
+      }
     </div>
   )
 }
@@ -669,13 +689,16 @@ function EditSheet({ appt, onClose }) {
         {/* Header */}
         <div className="flex items-center justify-between px-5 pt-2 pb-3 flex-shrink-0 border-b border-slate-800">
           <h2 className="text-base font-bold text-slate-100">Edit Appointment</h2>
+          {/* 44×44 minimum tap target; onTouchEnd fires before onClick on iOS Safari */}
           <button
             type="button"
             onClick={handleClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-white hover:bg-slate-700 transition-colors"
+            onTouchEnd={(e) => { e.preventDefault(); handleClose() }}
+            className="flex items-center justify-center rounded-full text-slate-400 hover:text-white hover:bg-slate-700 active:bg-slate-600 transition-colors"
+            style={{ width: 44, height: 44, zIndex: 9999, flexShrink: 0 }}
             aria-label="Close"
           >
-            <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
+            <svg viewBox="0 0 20 20" fill="currentColor" className="w-5 h-5">
               <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
             </svg>
           </button>
@@ -710,6 +733,92 @@ function EditSheet({ appt, onClose }) {
         </div>
       </div>
     </>
+  )
+}
+
+/* ─────────────────────────────────────────
+   MobileEditPage — full-screen edit form for phones (< 768 px)
+   Replaces the bottom sheet entirely on mobile so there are no
+   overlay / scroll / pointer-event issues with iOS Safari.
+───────────────────────────────────────── */
+function MobileEditPage({ appt, onClose }) {
+  const scrollRef = useRef(null)
+
+  // Log state for debugging
+  useEffect(() => {
+    console.log('[MobileEditPage] opened appt:', appt?.id)
+    return () => console.log('[MobileEditPage] unmounted')
+  }, [appt?.id])
+
+  // Reset to top whenever a different appointment loads
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+  }, [appt?.id])
+
+  function handleBack(e) {
+    e?.preventDefault()
+    e?.stopPropagation()
+    onClose()
+  }
+
+  return (
+    <div
+      className="fixed inset-0 flex flex-col bg-[#0f172a]"
+      style={{ zIndex: 9999 }}
+    >
+      {/* ── Top bar ── */}
+      <div
+        className="flex-shrink-0 relative flex items-center border-b border-slate-800 bg-[#0f172a]"
+        style={{
+          minHeight: 56,
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+        }}
+      >
+        {/* Back arrow — explicit 44×44 tap target with both touch and click handlers */}
+        <button
+          type="button"
+          onClick={handleBack}
+          onTouchEnd={handleBack}
+          className="absolute left-3 flex items-center justify-center rounded-full text-slate-300 hover:text-white active:bg-slate-700 transition-colors"
+          style={{ width: 44, height: 44, zIndex: 9999 }}
+          aria-label="Back to calendar"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
+
+        <h1 className="w-full text-center text-base font-bold text-slate-100 pointer-events-none select-none">
+          Edit Appointment
+        </h1>
+      </div>
+
+      {/* ── Scrollable form body ──
+          flex:1 1 0 + minHeight:0 is the iOS Safari flex-scroll fix.
+          overflow-y:scroll + -webkit-overflow-scrolling:touch = momentum scroll.
+          touch-action:pan-y tells Safari to pass vertical drags to native scroll. */}
+      <div
+        ref={scrollRef}
+        style={{
+          flex: '1 1 0',
+          minHeight: 0,
+          overflowY: 'scroll',
+          WebkitOverflowScrolling: 'touch',
+          touchAction: 'pan-y',
+          overscrollBehavior: 'contain',
+          paddingBottom: 'calc(80px + env(safe-area-inset-bottom, 0px))',
+        }}
+      >
+        {appt && (
+          <AppointmentForm
+            key={appt.id}
+            initial={appt}
+            appointmentId={appt.id}
+            onSuccess={onClose}
+          />
+        )}
+      </div>
+    </div>
   )
 }
 
