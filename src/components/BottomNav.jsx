@@ -32,6 +32,7 @@ export default function BottomNav({ tab, setTab }) {
           <button
             type="button"
             onClick={() => setTab('add')}
+            onTouchEnd={(e) => { e.preventDefault(); setTab('add') }}
             aria-label="New appointment"
             className={[
               'w-14 h-14 rounded-full flex items-center justify-center',
@@ -63,6 +64,7 @@ function NavItem({ id, label, active, onPress, children }) {
     <button
       type="button"
       onClick={onPress}
+      onTouchEnd={(e) => { e.preventDefault(); onPress() }}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
       className={[

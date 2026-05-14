@@ -764,23 +764,25 @@ function MobileEditPage({ appt, onClose }) {
   return (
     <div
       className="fixed inset-0 flex flex-col bg-[#0f172a]"
-      style={{ zIndex: 9999 }}
+      style={{ zIndex: 99999 }}
     >
-      {/* ── Top bar ── */}
+      {/* ── Top bar — z-index above everything including any lingering overlays ── */}
       <div
         className="flex-shrink-0 relative flex items-center border-b border-slate-800 bg-[#0f172a]"
         style={{
           minHeight: 56,
           paddingTop: 'env(safe-area-inset-top, 0px)',
+          zIndex: 99999,
         }}
       >
-        {/* Back arrow — explicit 44×44 tap target with both touch and click handlers */}
+        {/* Back arrow — 44×44 tap target; onTouchEnd fires before onClick on iOS
+            so we call handleBack there too, with prevent+stop to avoid double-fire */}
         <button
           type="button"
           onClick={handleBack}
-          onTouchEnd={handleBack}
+          onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); handleBack() }}
           className="absolute left-3 flex items-center justify-center rounded-full text-slate-300 hover:text-white active:bg-slate-700 transition-colors"
-          style={{ width: 44, height: 44, zIndex: 9999 }}
+          style={{ width: 44, height: 44, zIndex: 99999, touchAction: 'manipulation' }}
           aria-label="Back to calendar"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5" aria-hidden="true">
@@ -849,9 +851,10 @@ function TrashIcon() {
    BottomSheet (mobile only — hidden md+)
 ───────────────────────────────────────── */
 function BottomSheet({ open, onClose, children }) {
-  const sheetRef = useRef(null)
-  const startYRef = useRef(null)
-  const [dragY, setDragY] = useState(0)
+  const sheetRef   = useRef(null)
+  const backdropRef = useRef(null)
+  const startYRef  = useRef(null)
+  const [dragY, setDragY]     = useState(0)
   const [visible, setVisible] = useState(false)
 
   /* Animate in/out */
@@ -861,8 +864,19 @@ function BottomSheet({ open, onClose, children }) {
       setDragY(0)
     } else {
       setDragY(0)
+      // Fallback unmount after transition in case onTransitionEnd never fires on iOS
+      const t = setTimeout(() => setVisible(false), 350)
+      return () => clearTimeout(t)
     }
   }, [open])
+
+  // Immediately cut pointer events on both DOM nodes before React re-renders,
+  // so the bottom nav Calendar tab is tappable the instant close is triggered.
+  const handleClose = useCallback(() => {
+    if (backdropRef.current) backdropRef.current.style.pointerEvents = 'none'
+    if (sheetRef.current)    sheetRef.current.style.pointerEvents    = 'none'
+    onClose()
+  }, [onClose])
 
   /* Touch drag-to-dismiss */
   const onTouchStart = useCallback((e) => {
@@ -879,12 +893,12 @@ function BottomSheet({ open, onClose, children }) {
 
   const onTouchEnd = useCallback(() => {
     if (dragY > 90) {
-      onClose()
+      handleClose()
     } else {
       setDragY(0)
     }
     startYRef.current = null
-  }, [dragY, onClose])
+  }, [dragY, handleClose])
 
   const handleTransitionEnd = () => {
     if (!open) setVisible(false)
@@ -898,11 +912,12 @@ function BottomSheet({ open, onClose, children }) {
   return (
     /* Only rendered on mobile */
     <div className="md:hidden">
-      {/* Backdrop */}
+      {/* Backdrop — pointer-events also controlled via React state as second layer */}
       <div
+        ref={backdropRef}
         className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm transition-opacity duration-300"
-        style={{ opacity }}
-        onClick={onClose}
+        style={{ opacity, pointerEvents: open ? 'auto' : 'none' }}
+        onClick={handleClose}
         aria-hidden="true"
       />
 
@@ -919,6 +934,7 @@ function BottomSheet({ open, onClose, children }) {
         ].join(' ')}
         style={{
           transform: `translateY(${typeof translateY === 'number' ? translateY + 'px' : translateY})`,
+          pointerEvents: open ? 'auto' : 'none',
         }}
         role="dialog"
         aria-modal="true"
